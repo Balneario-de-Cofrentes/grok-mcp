@@ -111,6 +111,8 @@ The server tries its credentials in order and uses the first one that answers. Q
 
 xAI decides which accounts may use a session token on `api.x.ai`: a SuperGrok or X Premium plan does, a free account gets `402 personal-team-blocked:spending-limit` ("You have run out of credits or need a Grok subscription"). OpenClaw documents the same route ([OpenClaw xAI provider](https://docs.openclaw.ai/providers/xai)).
 
+A token issued before the upgrade keeps the old entitlement: on `api.x.ai` it gets `429 resource-exhausted` with a rate limit of `0/0` requests per minute. Renew it once after subscribing with `env -u XAI_API_KEY GROK_AUTH_EARLY_INVALIDATION_SECS=31536000 grok models`, or run `grok login` again.
+
 **Renewal.** Five minutes before the stored expiry, or after a 401, the server runs `grok models` with `GROK_AUTH_EARLY_INVALIDATION_SECS` set to a year and without `XAI_API_KEY`. That makes the CLI refresh through the stored `refresh_token` against `https://auth.x.ai/oauth2/token` and rewrite `auth.json`; the server then rereads the file. The refresh token rotates on every use, so the CLI stays its only owner: if this server refreshed it on its own, the CLI and the server would invalidate each other's grant. Concurrent requests share one renewal, and a token that the CLI already rotated is picked up without running it again. When the renewal fails (refresh token revoked or expired, CLI missing, 60 s timeout), the error is `token_expired`: run `grok login`.
 
 ### CLI proxy mode (undocumented, opt-in)
