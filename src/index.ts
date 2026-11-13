@@ -7,16 +7,12 @@ import {
   ListToolsRequestSchema,
   McpError,
 } from '@modelcontextprotocol/sdk/types.js';
+import { buildCredentials } from './auth.js';
 import { GrokApiClient } from './grok-api-client.js';
-import { formatApiError, formatResponse } from './format.js';
+import { formatApiError } from './errors.js';
+import { formatResponse } from './format.js';
 import { DEFAULT_DEPTH, DEPTHS, REASONING_EFFORTS, depthGuide, resolveModel } from './profiles.js';
 import { ResponsesOptions, SEARCH_TOOLS, SearchTool, buildImageInput, buildResponsesRequest } from './request.js';
-
-// Get API key from environment variable
-const API_KEY = process.env.XAI_API_KEY;
-if (!API_KEY) {
-  throw new Error('[Error] XAI_API_KEY environment variable is required');
-}
 
 const stringList = (description: string) => ({ type: 'array', description, items: { type: 'string' } });
 
@@ -225,11 +221,11 @@ class GrokMcpServer {
   private server: Server;
   private grokClient: GrokApiClient;
 
-  constructor(apiKey: string) {
+  constructor(grokClient: GrokApiClient) {
     this.server = new Server(
       {
         name: 'grok-mcp',
-        version: '2.0.0',
+        version: '2.1.0',
       },
       {
         capabilities: {
@@ -238,7 +234,7 @@ class GrokMcpServer {
       }
     );
 
-    this.grokClient = new GrokApiClient(apiKey);
+    this.grokClient = grokClient;
 
     this.setupToolHandlers();
 
@@ -286,9 +282,9 @@ class GrokMcpServer {
   /** Sends a Responses API request and renders the answer, its sources and its cost. */
   private async respond(input: unknown[], options: ResponsesOptions) {
     const startedAt = Date.now();
-    const response = await this.grokClient.createResponse(buildResponsesRequest(input, options));
+    const { data, ...via } = await this.grokClient.createResponse(buildResponsesRequest(input, options));
     return {
-      content: [{ type: 'text', text: formatResponse(response, Date.now() - startedAt) }],
+      content: [{ type: 'text', text: formatResponse(data, Date.now() - startedAt, via) }],
     };
   }
 
@@ -325,7 +321,7 @@ class GrokMcpServer {
       throw new Error('Tools must be a non-empty array');
     }
 
-    const response = await this.grokClient.createChatCompletion({
+    const { data: response } = await this.grokClient.createChatCompletion({
       ...otherOptions,
       messages,
       tools,
@@ -354,5 +350,7 @@ class GrokMcpServer {
   }
 }
 
-const server = new GrokMcpServer(API_KEY);
+const credentials = await buildCredentials(process.env);
+console.error(`[Setup] xAI credentials, in order: ${credentials.map((credential) => credential.name).join(', ') || 'none'}`);
+const server = new GrokMcpServer(new GrokApiClient(credentials));
 server.run().catch(console.error);

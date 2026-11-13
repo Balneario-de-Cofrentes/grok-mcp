@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-11-13
+
+### Added
+- Subscription mode: authenticate with the `grok login` session in `~/.grok/auth.json`, renewed through the Grok CLI before it expires or after a 401
+- `GROK_AUTH_ORDER` (`subscription`, `api_key`, `cli_proxy`; default `subscription,api_key`) with fallback on quota, credit and auth failures
+- Opt-in `cli_proxy` credential for `cli-chat-proxy.grok.com`
+- Errors classified as `quota_exhausted`, `no_credits`, `token_expired` or `unauthorized`, one line per credential tried
+- Usage line marks subscription answers as included in the plan and names fallbacks
+
+### Changed
+- `XAI_API_KEY` is optional when a Grok session exists
+
 ## [2.0.0] - 2026-10-02
 
 ### Added

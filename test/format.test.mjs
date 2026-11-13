@@ -1,12 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  extractText,
-  extractUnlinkedSources,
-  formatApiError,
-  formatResponse,
-  formatUsage,
-} from '../build/format.js';
+import { extractText, extractUnlinkedSources, formatResponse, formatUsage } from '../build/format.js';
 
 const POST_A = 'https://x.com/a/status/1';
 const POST_B = 'https://x.com/i/status/2';
@@ -86,22 +80,34 @@ test('formatResponse flags a truncated response', () => {
   assert.match(formatResponse(truncated), /Response truncated \(max_output_tokens\)\./);
 });
 
-test('formatApiError shows the reason xAI gives, not just the status', () => {
-  const error = {
-    message: 'Request failed with status code 403',
-    response: {
-      status: 403,
-      data: { code: 'permission-denied', error: 'Your team has used all available credits.' },
-    },
-  };
-  assert.equal(formatApiError(error), 'xAI API 403 permission-denied: Your team has used all available credits.');
+test('subscription usage keeps the counts and marks the cost as included', () => {
+  const via = { credential: 'subscription', billing: 'subscription' };
+  assert.equal(
+    formatUsage(response(), 18400, via),
+    '[grok-4.7 · effort low · 4 X searches · 37 posts fetched · 1 profile fetched · 26402 tokens · $0.2249 at API prices, included in subscription · 18 s · via subscription]'
+  );
+  const unpriced = response({ usage: { total_tokens: 320 } });
+  assert.equal(
+    formatUsage(unpriced, undefined, { credential: 'cli_proxy', billing: 'subscription' }),
+    '[grok-4.7 · effort low · 320 tokens · included in subscription · via cli_proxy]'
+  );
 });
 
-test('formatApiError handles OpenAI-style, string and transport errors', () => {
+test('a fallback names the credentials that failed first', () => {
+  const via = {
+    credential: 'api_key',
+    billing: 'metered',
+    skipped: [{ credential: 'subscription', kind: 'no_credits', message: 'xAI API 403' }],
+  };
   assert.equal(
-    formatApiError({ response: { status: 400, data: { error: { message: 'bad model' } } } }),
-    'xAI API 400: bad model'
+    formatUsage(response({ usage: { total_tokens: 320, cost_in_usd_ticks: 3559000 } }), undefined, via),
+    '[grok-4.7 · effort low · 320 tokens · $0.0004 · via api_key after subscription no_credits]'
   );
-  assert.equal(formatApiError({ response: { status: 502, data: 'Bad Gateway' } }), 'xAI API 502: Bad Gateway');
-  assert.equal(formatApiError(new Error('timeout of 900000ms exceeded')), 'timeout of 900000ms exceeded');
+});
+
+test('the API key keeps the metered usage line unchanged', () => {
+  assert.equal(
+    formatUsage(response(), 18400, { credential: 'api_key', billing: 'metered', skipped: [] }),
+    formatUsage(response(), 18400)
+  );
 });
